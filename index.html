@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#fafaf9" />
     <meta
       name="description"
       content="Quanta lets people get paid and settle up together without the world seeing who got what."
@@ -19,13 +20,10 @@
       (function () {
         try {
           var stored = localStorage.getItem("quanta.theme");
-          var theme =
-            stored === "light" || stored === "dark"
-              ? stored
-              : window.matchMedia("(prefers-color-scheme: dark)").matches
-                ? "dark"
-                : "light";
+          var theme = stored === "dark" ? "dark" : "light";
           document.documentElement.dataset.theme = theme;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", theme === "dark" ? "#0b0b0f" : "#fafaf9");
         } catch (e) {
           document.documentElement.dataset.theme = "light";
         }
