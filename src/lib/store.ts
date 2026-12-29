@@ -37,10 +37,21 @@ export type GroupRecord = {
   settled: string[];
 };
 
+export type ActivityItem = {
+  id: string;
+  kind: "split" | "settle";
+  title: string;
+  amount: string;
+  mode: Mode;
+  at: number;
+  detail: string;
+};
+
 const SPLITS_KEY = "quanta.splits.v1";
 const GROUPS_KEY = "quanta.groups.v1";
 const MODE_KEY = "quanta.mode.v1";
 const PREVIEW_BAL_KEY = "quanta.previewBalance.v1";
+const ACTIVITY_KEY = "quanta.activity.v1";
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -91,4 +102,13 @@ export function upsertSplit(split: SplitRecord) {
 export function upsertGroup(group: GroupRecord) {
   const groups = readGroups().filter((item) => item.id !== group.id);
   writeGroups([group, ...groups]);
+}
+
+export function readActivity(): ActivityItem[] {
+  return readJson<ActivityItem[]>(ACTIVITY_KEY, []);
+}
+
+export function pushActivity(item: ActivityItem) {
+  const next = [item, ...readActivity()].slice(0, 20);
+  localStorage.setItem(ACTIVITY_KEY, JSON.stringify(next));
 }

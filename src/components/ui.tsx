@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { shortenAddress } from "../lib/money";
 
-const AVATAR_TONES = ["#0e6b62", "#3d6b8c", "#8a5a2b", "#6b4c7a", "#2f6b4f", "#8c3d4a"];
+const TONES = ["#3D4CFF", "#4B5568", "#6D5EF5", "#3F6F8C", "#5C6B4A"];
 
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -10,21 +10,17 @@ export function initials(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
-export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
-  const tone = AVATAR_TONES[Math.abs(hashName(name)) % AVATAR_TONES.length];
+function hashName(name: string): number {
+  return Array.from(name).reduce((acc, char) => acc + char.charCodeAt(0), 0);
+}
+
+export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
+  const tone = TONES[Math.abs(hashName(name)) % TONES.length];
   return (
-    <span
-      className="avatar"
-      style={{ width: size, height: size, background: tone, fontSize: size * 0.34 }}
-      aria-hidden="true"
-    >
+    <span className="avatar" style={{ width: size, height: size, background: tone, fontSize: size * 0.34 }}>
       {initials(name)}
     </span>
   );
-}
-
-function hashName(name: string): number {
-  return Array.from(name).reduce((acc, char) => acc + char.charCodeAt(0), 0);
 }
 
 export function CopyButton({ value, label = "Copy" }: { value: string; label?: string }) {
@@ -48,7 +44,7 @@ export function AddressLine({ value }: { value: string }) {
   return (
     <div className="copyable">
       <span className="addr" title={value}>
-        {shortenAddress(value, 8)}
+        {shortenAddress(value, 6)}
       </span>
       <CopyButton value={value} />
     </div>
@@ -62,15 +58,7 @@ export function Banner({
   children: ReactNode;
   tone?: "default" | "warn" | "ok";
 }) {
-  return (
-    <div className={`banner ${tone === "warn" ? "banner-warn" : ""} ${tone === "ok" ? "banner-ok" : ""}`}>
-      {children}
-    </div>
-  );
-}
-
-export function Skeleton({ width = "100%" }: { width?: string }) {
-  return <div className="skel" style={{ width }} />;
+  return <div className={`banner ${tone === "warn" ? "banner-warn" : ""}`}>{children}</div>;
 }
 
 export function AmountField({
@@ -94,42 +82,60 @@ export function AmountField({
           inputMode="decimal"
           value={value}
           onChange={(event) => onChange(event.target.value.replace(/[^\d.,]/g, ""))}
-          onBlur={() => onChange(formatAmountInput(value))}
           aria-label={label}
         />
         <span className="amount-suffix">{suffix}</span>
       </span>
-      {hint ? <span className="amount-hint">{hint}</span> : null}
+      {hint ? <span className="muted" style={{ fontSize: 13 }}>{hint}</span> : null}
     </label>
   );
 }
 
-export function formatAmountInput(value: string): string {
-  const cleaned = value.replace(/,/g, "").trim();
-  if (!cleaned) return "";
-  const [whole, fraction] = cleaned.split(".");
-  const wholeNumber = Number(whole || "0");
-  if (!Number.isFinite(wholeNumber)) return value;
-  const formatted = wholeNumber.toLocaleString("en-US");
-  return fraction !== undefined ? `${formatted}.${fraction}` : formatted;
-}
-
-export function SplitBar({
-  parts,
-}: {
-  parts: { id: string; label: string; weight: number }[];
-}) {
+export function SplitBar({ parts }: { parts: { id: string; weight: number }[] }) {
   const total = parts.reduce((sum, part) => sum + Math.max(part.weight, 0), 0) || 1;
   return (
-    <div className="split-bar" role="img" aria-label="Split of the payout">
+    <div className="split-bar" aria-hidden="true">
       {parts.map((part, index) => (
         <span
           key={part.id}
-          className={`split-bar-seg tone-${index % 5}`}
+          className={`tone-${index % 5}`}
           style={{ width: `${(Math.max(part.weight, 0) / total) * 100}%` }}
-          title={`${part.label}`}
         />
       ))}
+    </div>
+  );
+}
+
+export function SplitRing({ parts }: { parts: { id: string; weight: number }[] }) {
+  const total = parts.reduce((sum, part) => sum + Math.max(part.weight, 0), 0) || 1;
+  let offset = 0;
+  const radius = 42;
+  const circ = 2 * Math.PI * radius;
+  return (
+    <div className="ring-wrap">
+      <svg width="120" height="120" viewBox="0 0 120 120">
+        <circle cx="60" cy="60" r={radius} fill="none" stroke="var(--bg-soft)" strokeWidth="10" />
+        {parts.map((part, index) => {
+          const length = (Math.max(part.weight, 0) / total) * circ;
+          const dash = `${length} ${circ - length}`;
+          const node = (
+            <circle
+              key={part.id}
+              cx="60"
+              cy="60"
+              r={radius}
+              fill="none"
+              stroke={index % 2 === 0 ? "var(--accent)" : "var(--ink)"}
+              strokeWidth="10"
+              strokeDasharray={dash}
+              strokeDashoffset={-offset}
+              transform="rotate(-90 60 60)"
+            />
+          );
+          offset += length;
+          return node;
+        })}
+      </svg>
     </div>
   );
 }
@@ -145,7 +151,6 @@ export function EmptyState({
 }) {
   return (
     <div className="empty-state card">
-      <div className="empty-mark">Q</div>
       <h3>{title}</h3>
       <p className="muted">{body}</p>
       {action}
@@ -164,15 +169,9 @@ export function Sheet({
 }) {
   return (
     <div className="sheet-backdrop" onClick={onClose} role="presentation">
-      <div
-        className="sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onClick={(event) => event.stopPropagation()}
-      >
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
-          <h2>{title}</h2>
+          <h2 style={{ fontSize: 22 }}>{title}</h2>
           <button type="button" className="btn btn-ghost btn-small" onClick={onClose}>
             Close
           </button>
@@ -185,4 +184,15 @@ export function Sheet({
 
 export function PrivateBadge() {
   return <span className="pill pill-accent">Private</span>;
+}
+
+export function BrandMark() {
+  return (
+    <span className="brand-mark" aria-hidden="true">
+      <i />
+      <i />
+      <i />
+      <i />
+    </span>
+  );
 }
