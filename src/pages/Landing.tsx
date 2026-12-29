@@ -93,7 +93,7 @@ function LensPayment({ mode }: { mode: "public" | "collector" | "member" | "serv
           <strong>Studio payout</strong>
           <PrivateBadge />
         </div>
-        <div className="muted caption" style={{ marginBottom: 8 }}>March revenue · 1,250.00 USDT</div>
+        <div className="muted caption" style={{ marginBottom: 8 }}>March revenue · collector view</div>
         {[
           ["Maya", "40%", "500.00"],
           ["Ken", "35%", "437.50"],
@@ -104,6 +104,8 @@ function LensPayment({ mode }: { mode: "public" | "collector" | "member" | "serv
             <span className="mono">{amount}</span>
           </div>
         ))}
+        <div className="lens-total"><span>Total</span><span className="mono">1,250.00 USDT</span></div>
+        <p className="lens-note">Signed once. The collector pays every member together.</p>
       </div>
     );
   }
@@ -126,12 +128,19 @@ function LensPayment({ mode }: { mode: "public" | "collector" | "member" | "serv
   }
   return (
     <div className="lens-ui">
+      <div className="proof-flow" aria-hidden="true">
+        <div className="proof-step"><strong>Pay</strong>Collector signs</div>
+        <div className="proof-step"><strong>Prove</strong>Transfer checked</div>
+        <div className="proof-step"><strong>Index</strong>Notes found</div>
+        <div className="proof-step"><strong>Hold</strong>No spend key</div>
+      </div>
       <div className="chain-facts">
         <div className="chain-fact"><span>Prover</span><span>Sees the transfer to prove it</span></div>
         <div className="chain-fact"><span>Indexer</span><span>Finds notes for an account</span></div>
         <div className="chain-fact"><span>Spend</span><span>Neither service can move funds</span></div>
         <div className="chain-fact"><span>Public chain</span><span>Sees a sealed packet only</span></div>
       </div>
+      <p className="lens-note">Proof and indexing stay separate from spending.</p>
     </div>
   );
 }
