@@ -1,5 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { AppShell, MarketingShell } from "./components/Shell";
+import { AppShell, LinkShell, MarketingShell } from "./components/Shell";
 import { Account } from "./pages/Account";
 import { Collect } from "./pages/Collect";
 import { DocsAnomaPay, DocsHome, DocsLayout, DocsPrivacy } from "./pages/Docs";
@@ -23,6 +23,8 @@ export default function App() {
               <Route path="privacy" element={<DocsPrivacy />} />
               <Route path="anomapay" element={<DocsAnomaPay />} />
             </Route>
+          </Route>
+          <Route element={<LinkShell />}>
             <Route path="/collect/:id" element={<Collect />} />
             <Route path="/settle/:id" element={<Settle />} />
           </Route>

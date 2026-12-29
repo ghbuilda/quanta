@@ -2,14 +2,14 @@ import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { fromUserKeyringJson, isValidPayAddress } from "@anomaorg/anoma-app-sdk";
 import {
-  AddressLine, AmountField, Avatar, Banner, EmptyState, PrivateBadge, Sheet, SplitBar, SplitRing,
+  AddressLine, AmountField, Avatar, Banner, EmptyState, MEMBER_TONES, PrivateBadge, Sheet, SigningPulse, SplitBar, SplitRing,
 } from "../components/ui";
 import { createEphemeralPayAddress } from "../lib/anoma/account";
 import { readShieldedBalance } from "../lib/anoma/balance";
 import { buildSignedMultiTransfer, createPreviewResource, submitLiveTransfer, summarizePayload } from "../lib/anoma/transfer";
 import { friendlyError } from "../lib/errors";
 import { encodeFragment } from "../lib/links";
-import { formatToken, formatUnits, parseUnits, uid } from "../lib/money";
+import { formatDisplay, formatDisplayToken, parseUnits, uid } from "../lib/money";
 import { allocateSplit, type AllocatedShare, type SplitMemberInput } from "../lib/splitMath";
 import { pushActivity, readSplits, upsertSplit, type Mode, type SplitRecord } from "../lib/store";
 import { useQuanta } from "../state/QuantaProvider";
@@ -25,6 +25,11 @@ type Receipt = {
   shares: AllocatedShare[];
   txHash?: string | null;
 };
+
+function addressState(value: string): "empty" | "ok" | "bad" {
+  if (!value) return "empty";
+  return isValidPayAddress(value) ? "ok" : "bad";
+}
 
 export function Splits() {
   const splits = readSplits();
@@ -43,8 +48,14 @@ export function Splits() {
         <div className="list">
           {splits.map((split) => (
             <Link key={split.id} to={`/app/splits/${split.id}`} className="list-item">
-              <div className="person"><Avatar name={split.name} /><div><strong>{split.name}</strong><div className="muted">{split.members.length} members</div></div></div>
-              <span className="muted">Open</span>
+              <div className="person">
+                <Avatar name={split.name} />
+                <div>
+                  <strong>{split.name}</strong>
+                  <div className="muted caption">{split.sample ? "Sample data · " : ""}{split.members.length} members</div>
+                </div>
+              </div>
+              <span className="mono">{Number(split.previewBalance).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT</span>
             </Link>
           ))}
         </div>
@@ -55,9 +66,10 @@ export function Splits() {
 
 export function SplitEditor() {
   const navigate = useNavigate();
-  const { account } = useQuanta();
+  const { account, token } = useQuanta();
   const [name, setName] = useState("Studio payout");
   const [note, setNote] = useState("March revenue");
+  const [pot, setPot] = useState("1250");
   const [members, setMembers] = useState<SplitMemberInput[]>([
     { ...emptyMember(), name: "Maya", value: "40" },
     { ...emptyMember(), name: "Ken", value: "35" },
@@ -67,6 +79,15 @@ export function SplitEditor() {
 
   function update(id: string, patch: Partial<SplitMemberInput>) {
     setMembers((current) => current.map((member) => (member.id === id ? { ...member, ...patch } : member)));
+  }
+
+  async function pasteAddress(id: string) {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      update(id, { payAddress: text });
+    } catch {
+      setError("Clipboard access was blocked. Paste the address into the field.");
+    }
   }
 
   async function save() {
@@ -82,11 +103,12 @@ export function SplitEditor() {
       if (ready.some((member) => !member.name || !isValidPayAddress(member.payAddress))) {
         throw new Error("Each member needs a name and a valid Pay Address.");
       }
+      if (Math.abs(totalPct - 100) > 0.001) throw new Error("Percentages must add up to 100.");
       const collector = await createEphemeralPayAddress();
       const split: SplitRecord = {
         id: uid("split"), name, note, createdAt: Date.now(),
         collectorPayAddress: collector.payAddress, collectorKeyring: collector.keyring,
-        members: ready, previewBalance: "1250",
+        members: ready, previewBalance: pot.replace(/,/g, "") || "1250",
       };
       upsertSplit(split);
       navigate(`/app/splits/${split.id}`);
@@ -95,53 +117,82 @@ export function SplitEditor() {
     }
   }
 
+  const totalPct = members.reduce((sum, member) => sum + (Number(member.value) || 0), 0);
+  const potNumber = Number(pot.replace(/,/g, "")) || 0;
+
   return (
     <div>
       <div className="page-head">
         <div>
           <h1>New split</h1>
-          <p className="muted">Set shares. Remainders stay exact to the last unit.</p>
+          <p className="muted">One row per member. Remainders stay exact to the last unit.</p>
         </div>
       </div>
       {error ? <Banner tone="warn">{error}</Banner> : null}
-      <div className="grid-2">
-        <div className="card">
-          <div className="field"><label>Name</label><input value={name} onChange={(e) => setName(e.target.value)} /></div>
-          <div className="field"><label>Note</label><input value={note} onChange={(e) => setNote(e.target.value)} /></div>
-          <div className="row" style={{ marginBottom: 16 }}>
-            {members.map((member) => (
-              <span className="chip" key={member.id}><Avatar name={member.name || "Member"} size={28} />{member.name || "Member"}</span>
+      <div className="builder">
+        <div>
+          <div className="grid-2">
+            <div className="field"><label>Name</label><input value={name} onChange={(e) => setName(e.target.value)} /></div>
+            <div className="field"><label>Note</label><input value={note} onChange={(e) => setNote(e.target.value)} /></div>
+          </div>
+          <AmountField label="Amount to split" value={pot} onChange={setPot} suffix={token?.symbol ?? "USDT"} hint="Used for the live amounts beside each share." />
+          <div style={{ height: 16 }} />
+          {members.map((member, index) => {
+            const pct = Number(member.value) || 0;
+            const state = addressState(member.payAddress);
+            const amount = ((pct / 100) * potNumber).toFixed(2);
+            return (
+              <div className="member-row" key={member.id}>
+                <Avatar name={member.name || "Member"} size={40} tone={MEMBER_TONES[index % MEMBER_TONES.length]} />
+                <input className="inline-input" value={member.name} onChange={(e) => update(member.id, { name: e.target.value })} aria-label="Member name" placeholder="Name" />
+                <div className="stepper">
+                  <button type="button" onClick={() => update(member.id, { value: String(Math.max(0, pct - 1)) })} aria-label="Decrease share">−</button>
+                  <input value={member.value} onChange={(e) => update(member.id, { value: e.target.value.replace(/[^\d.]/g, "") })} aria-label={`${member.name} percent`} />
+                  <button type="button" onClick={() => update(member.id, { value: String(pct + 1) })} aria-label="Increase share">+</button>
+                </div>
+                <span className="live-amt">{amount}</span>
+                <div className="addr-field">
+                  <input
+                    className="plain-input"
+                    placeholder="Pay Address"
+                    value={member.payAddress}
+                    onChange={(e) => update(member.id, { payAddress: e.target.value.trim() })}
+                    aria-invalid={state === "bad"}
+                  />
+                  <button type="button" className="btn btn-ghost btn-small" onClick={() => void pasteAddress(member.id)}>Paste</button>
+                  <span className={`addr-state ${state === "ok" ? "ok" : state === "bad" ? "bad" : ""}`}>
+                    {state === "ok" ? "Valid" : state === "bad" ? "Check" : "Added on save"}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+          <button className="btn btn-ghost" onClick={() => setMembers((current) => [...current, emptyMember()])}>Add member</button>
+        </div>
+        <div className="card builder-side">
+          <SplitRing
+            totalLabel={`${totalPct}%`}
+            parts={members.map((member, index) => ({ id: member.id, weight: Number(member.value) || 0, tone: MEMBER_TONES[index % MEMBER_TONES.length] }))}
+          />
+          <div>
+            {members.map((member, index) => (
+              <div className="legend-row" key={member.id}>
+                <span className="person">
+                  <span className="swatch" style={{ background: MEMBER_TONES[index % MEMBER_TONES.length] }} />
+                  <Avatar name={member.name || "Member"} size={28} tone={MEMBER_TONES[index % MEMBER_TONES.length]} />
+                  <strong>{member.name || "Member"}</strong>
+                </span>
+                <span className="mono">{(((Number(member.value) || 0) / 100) * potNumber).toFixed(2)}</span>
+              </div>
             ))}
           </div>
-          {members.map((member) => (
-            <div className="member-card-edit" key={member.id}>
-              <div className="person" style={{ marginBottom: 8 }}>
-                <Avatar name={member.name || "Member"} size={28} />
-                <strong>{member.name || "Member"}</strong>
-              </div>
-              <div className="member-edit">
-                <input className="plain-input" value={member.name} onChange={(e) => update(member.id, { name: e.target.value })} />
-                <input className="plain-input" placeholder="Pay Address, optional" value={member.payAddress} onChange={(e) => update(member.id, { payAddress: e.target.value })} />
-                <input className="plain-input" value={member.value} onChange={(e) => update(member.id, { value: e.target.value })} aria-label={`${member.name} percent`} />
-              </div>
-            </div>
-          ))}
-          <div className="row">
-            <button className="btn btn-ghost" onClick={() => setMembers((c) => [...c, emptyMember()])}>Add member</button>
-            <button className="btn btn-primary" onClick={() => void save()}>Save split</button>
-          </div>
         </div>
-        <div className="card">
-          <SplitRing parts={members.map((m) => ({ id: m.id, weight: Number(m.value) || 0 }))} />
-          <div className="list" style={{ marginTop: 16 }}>
-            {members.map((member) => (
-              <div className="list-item" key={member.id}>
-                <div className="person"><Avatar name={member.name || "Member"} /><strong>{member.name || "Member"}</strong></div>
-                <span className="mono">{member.value || "0"}%</span>
-              </div>
-            ))}
-          </div>
-        </div>
+      </div>
+      <div className="sticky-bar">
+        <span className={totalPct === 100 ? "check-ok" : "check-bad"}>
+          {totalPct === 100 ? "Shares add up to 100%." : `Shares currently add up to ${totalPct}%.`}
+        </span>
+        <button className="btn btn-accent" disabled={totalPct !== 100} onClick={() => void save()}>Save split</button>
       </div>
     </div>
   );
@@ -227,26 +278,39 @@ export function SplitDetail() {
       setReceipt(nextReceipt); setReview(null);
       pushActivity({
         id: uid("act"), kind: "split", title: split.name,
-        amount: `${formatUnits(total, token.decimals)} ${token.symbol}`,
+        amount: `${formatDisplay(total, token.decimals)} ${token.symbol}`,
         mode, at: Date.now(),
         detail: mode === "preview" ? "Signed in Preview. No funds moved." : "Live payment completed.",
       });
     } catch (err) { setError(friendlyError(err)); } finally { setBusy(false); setSigning(false); }
   }
 
+  const previewTotal = token ? previewAmount : 0n;
+
   return (
     <div>
       <div className="page-head">
-        <div><h1>{split.name}</h1><p className="muted">{split.note}</p></div>
+        <div>
+          <h1>{split.name}</h1>
+          <p className="muted">{split.sample ? "Sample data · " : ""}{split.note}</p>
+        </div>
         <Link to="/app/visibility" className="btn btn-ghost">Who sees what</Link>
       </div>
       {error ? <Banner tone="warn">{error}</Banner> : null}
       <div className="grid-2">
         <div className="card stack">
-          <h3>Collector</h3>
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <h3>Collector</h3>
+            <PrivateBadge />
+          </div>
           <AddressLine value={split.collectorPayAddress} />
           <button className="btn btn-ghost" onClick={() => void makeLink()}>Create collection link</button>
-          {collectLink ? <div className="stack"><div className="addr">{collectLink}</div><button className="btn btn-soft btn-small" onClick={() => navigator.clipboard.writeText(collectLink)}>Copy link</button></div> : null}
+          {collectLink ? (
+            <div className="stack">
+              <div className="addr">{collectLink}</div>
+              <button className="btn btn-soft btn-small" onClick={() => navigator.clipboard.writeText(collectLink)}>Copy link</button>
+            </div>
+          ) : null}
         </div>
         <div className="card stack">
           {mode === "preview" ? (
@@ -254,15 +318,22 @@ export function SplitDetail() {
           ) : (
             <p className="muted">Live mode reads the collector’s shielded balance.</p>
           )}
-          <button className="btn btn-accent" disabled={busy} onClick={() => void prepareReview()}>{busy ? "Preparing…" : "Review and pay"}</button>
+          <button className="btn btn-accent" disabled={busy} onClick={() => void prepareReview()}>{busy && !signing ? "Preparing…" : "Review and pay"}</button>
         </div>
       </div>
       <div className="card" style={{ marginTop: 16 }}>
-        <SplitBar parts={split.members.map((m) => ({ id: m.id, weight: Number(m.value) || 0 }))} />
+        <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
+          <h3>Shares</h3>
+          {token ? <span className="mono">{formatDisplay(previewTotal, token.decimals)} {token.symbol}</span> : null}
+        </div>
+        <SplitBar parts={split.members.map((member) => ({ id: member.id, weight: Number(member.value) || 0 }))} />
         <div className="list" style={{ marginTop: 16 }}>
-          {split.members.map((member) => (
+          {split.members.map((member, index) => (
             <div className="list-item" key={member.id}>
-              <div className="person"><Avatar name={member.name} /><div><strong>{member.name}</strong><div className="muted">{member.value}%</div></div></div>
+              <div className="person">
+                <Avatar name={member.name} tone={MEMBER_TONES[index % MEMBER_TONES.length]} />
+                <div><strong>{member.name}</strong><div className="muted caption">{member.value}%</div></div>
+              </div>
               <AddressLine value={member.payAddress} />
             </div>
           ))}
@@ -270,34 +341,44 @@ export function SplitDetail() {
       </div>
 
       {review && token ? (
-        <Sheet title="Confirm this payout" onClose={() => setReview(null)}>
-          <div className="row" style={{ marginBottom: 12 }}><PrivateBadge /><span className="pill">{review.mode === "preview" ? "Preview" : "Live"}</span></div>
-          <div className="list">
-            {review.shares.map((share) => (
-              <div className="list-item" key={share.id}>
-                <div className="person"><Avatar name={share.name} /><strong>{share.name}</strong></div>
-                <span className="mono">{formatToken(share.amount, token.decimals, token.symbol)}</span>
+        <Sheet title={signing ? "Signing" : "Confirm this payout"} onClose={() => !signing && setReview(null)}>
+          {signing ? <SigningPulse label="Signing the private payout" /> : (
+            <>
+              <div className="row" style={{ marginBottom: 12 }}><PrivateBadge /><span className="pill">{review.mode === "preview" ? "Preview" : "Live"}</span></div>
+              <div className="receipt-total">{formatDisplay(review.shares.reduce((sum, share) => sum + share.amount, 0n), token.decimals)} {token.symbol}</div>
+              <div className="list">
+                {review.shares.map((share, index) => (
+                  <div className="list-item" key={share.id}>
+                    <div className="person"><Avatar name={share.name} tone={MEMBER_TONES[index % MEMBER_TONES.length]} /><strong>{share.name}</strong></div>
+                    <span className="mono">{formatDisplayToken(share.amount, token.decimals, token.symbol)}</span>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          <p className="muted">Fee: {review.feeSource === "live" ? formatToken(review.fee, token.decimals, token.symbol) : "Quote unavailable right now"}</p>
-          <button className="btn btn-accent" disabled={busy} onClick={() => void confirmPay()}>{signing ? "Signing…" : "Sign and pay"}</button>
+              <p className="muted caption" style={{ margin: "12px 0" }}>Fee: {review.feeSource === "live" ? formatDisplayToken(review.fee, token.decimals, token.symbol) : "Quote unavailable. Preview still signs on this device."}</p>
+              <button className="btn btn-accent btn-block" disabled={busy} onClick={() => void confirmPay()}>Sign and pay</button>
+            </>
+          )}
         </Sheet>
       ) : null}
 
       {receipt && token ? (
-        <Sheet title="Payment receipt" onClose={() => setReceipt(null)}>
+        <Sheet title="Payment receipt" onClose={() => setReceipt(null)} wide>
+          <div className="receipt-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M5 12.5 10 17l9-10" /></svg>
+          </div>
           <div className="row"><PrivateBadge /><span className="pill">{receipt.mode === "preview" ? "Preview" : "Live"}</span></div>
-          <div className="receipt-total">{formatUnits(receipt.shares.reduce((s, x) => s + x.amount, 0n), token.decimals)} {token.symbol}</div>
+          <div className="receipt-total">{formatDisplay(receipt.shares.reduce((sum, share) => sum + share.amount, 0n), token.decimals)} {token.symbol}</div>
           <div className="list">
-            {receipt.shares.map((share) => (
+            {receipt.shares.map((share, index) => (
               <div className="list-item" key={share.id}>
-                <div className="person"><Avatar name={share.name} /><strong>{share.name}</strong></div>
-                <span className="mono">{formatToken(share.amount, token.decimals, token.symbol)}</span>
+                <div className="person"><Avatar name={share.name} tone={MEMBER_TONES[index % MEMBER_TONES.length]} /><strong>{share.name}</strong></div>
+                <span className="mono">{formatDisplayToken(share.amount, token.decimals, token.symbol)}</span>
               </div>
             ))}
           </div>
-          <p className="muted">{receipt.mode === "preview" ? "No funds moved in Preview. The payment was signed on this device." : receipt.txHash ? `Live payment completed. ${receipt.txHash}` : "Live payment completed."}</p>
+          <div className="receipt-note">
+            {receipt.mode === "preview" ? "No funds moved in Preview. The payment was signed on this device." : receipt.txHash ? `Live payment completed. ${receipt.txHash}` : "Live payment completed."}
+          </div>
         </Sheet>
       ) : null}
     </div>
