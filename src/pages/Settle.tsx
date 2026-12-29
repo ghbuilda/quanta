@@ -12,9 +12,22 @@ import { useQuanta } from "../state/QuantaProvider";
 type PersonalPayload = {
   groupId: string;
   groupName: string;
+  organizerName?: string;
   member: { id: string; name: string; payAddress: string };
   outgoing: { from: string; to: string; amount: string; toName?: string; toAddress?: string }[];
 };
+
+function visibleName(
+  name: string | undefined,
+  address: string | undefined,
+  accountName: string | undefined,
+  accountAddress: string | undefined,
+  organizerName: string | undefined,
+) {
+  if (name && name !== "You") return name;
+  if (accountName && accountAddress && address && address === accountAddress) return accountName;
+  return organizerName || accountName || "Organizer";
+}
 
 export function Settle() {
   const { id } = useParams();
@@ -54,7 +67,11 @@ export function Settle() {
         : (await readShieldedBalance(account.keyring, chain, token)).resources;
       const built = await buildSignedMultiTransfer({
         keyring: account.keyring, chain, token, resources,
-        recipients: outgoing.map((leg) => ({ payAddress: leg.toAddress ?? "", amount: BigInt(leg.amount), label: leg.toName })),
+        recipients: outgoing.map((leg) => ({
+          payAddress: leg.toAddress ?? "",
+          amount: BigInt(leg.amount),
+          label: visibleName(leg.toName, leg.toAddress, account.displayName, account.payAddress, personal?.organizerName),
+        })),
         tryLiveFee: true,
       });
       if (!summarizePayload(built.payload).signed) throw new Error("The payment could not be signed.");
@@ -87,7 +104,10 @@ export function Settle() {
         {personal ? (
           <div className="settle-card">
             <div className="row" style={{ justifyContent: "space-between" }}>
-              <div className="person"><Avatar name={personal.member.name} size={40} /><strong>{personal.member.name}</strong></div>
+              <div className="person">
+                <Avatar name={visibleName(personal.member.name, personal.member.payAddress, account?.displayName, account?.payAddress, personal.organizerName)} size={40} />
+                <strong>{visibleName(personal.member.name, personal.member.payAddress, account?.displayName, account?.payAddress, personal.organizerName)}</strong>
+              </div>
               <PrivateBadge />
             </div>
             {outgoing.length === 0 ? (
@@ -101,12 +121,15 @@ export function Settle() {
                 <div className="muted caption" style={{ marginBottom: 8 }}>{token?.symbol ?? "USDT"} to settle</div>
               </>
             )}
-            {outgoing.map((leg) => (
+            {outgoing.map((leg) => {
+              const payee = visibleName(leg.toName, leg.toAddress, account?.displayName, account?.payAddress, personal.organizerName);
+              return (
               <div className="settle-pay" key={`${leg.from}-${leg.to}`}>
-                <div className="person"><Avatar name={leg.toName ?? "Member"} size={32} /><span>Pay {leg.toName}</span></div>
+                <div className="person"><Avatar name={payee} size={32} /><span>Pay {payee}</span></div>
                 <span className="mono">{token ? formatDisplayToken(BigInt(leg.amount), token.decimals, token.symbol) : leg.amount}</span>
               </div>
-            ))}
+              );
+            })}
             {outgoing.length > 0 ? (
               <button className="btn btn-accent btn-block" style={{ marginTop: 16 }} disabled={busy || !account || paid} onClick={() => setConfirm(true)}>
                 {paid ? "Paid" : "Pay privately"}
@@ -134,7 +157,7 @@ export function Settle() {
               <div className="receipt-total">{formatDisplay(total, token.decimals)} {token.symbol}</div>
               {outgoing.map((leg) => (
                 <div className="list-item" key={`${leg.from}-${leg.to}`} style={{ marginBottom: 8 }}>
-                  <span>Pay {leg.toName}</span>
+                  <span>Pay {visibleName(leg.toName, leg.toAddress, account?.displayName, account?.payAddress, personal?.organizerName)}</span>
                   <span className="mono">{formatDisplayToken(BigInt(leg.amount), token.decimals, token.symbol)}</span>
                 </div>
               ))}

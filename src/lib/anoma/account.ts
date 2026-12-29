@@ -13,18 +13,27 @@ const ACCOUNT_KEY = "quanta.account.v1";
 const PASSKEY_SALT = "quanta:anomapay:v1";
 const PASSKEY_ID_KEY = "quanta.passkey.v1";
 
+export const DEFAULT_DISPLAY_NAME = "Daries";
+
 export type StoredAccount = {
   kind: "generated" | "passkey";
   createdAt: number;
   keyring: UserKeyringJson;
   payAddress: string;
+  displayName: string;
 };
 
 export type LiveAccount = {
   kind: StoredAccount["kind"];
   keyring: UserKeyring;
   payAddress: string;
+  displayName: string;
 };
+
+export function normalizeDisplayName(value?: string | null): string {
+  const trimmed = (value ?? "").trim().replace(/\s+/g, " ");
+  return trimmed || DEFAULT_DISPLAY_NAME;
+}
 
 function persist(account: StoredAccount) {
   localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account));
@@ -44,24 +53,40 @@ export async function loadAccount(): Promise<LiveAccount | null> {
   const stored = readStoredAccount();
   if (!stored) return null;
   const keyring = fromUserKeyringJson(stored.keyring);
+  const displayName = normalizeDisplayName(stored.displayName);
+  const payAddress = stored.payAddress || getPayAddressFromKeyring(keyring);
+  if (stored.displayName !== displayName || stored.payAddress !== payAddress) {
+    persist({ ...stored, displayName, payAddress });
+  }
   return {
     kind: stored.kind,
     keyring,
-    payAddress: stored.payAddress || getPayAddressFromKeyring(keyring),
+    payAddress,
+    displayName,
   };
 }
 
-export async function createGeneratedAccount(): Promise<LiveAccount> {
+export async function createGeneratedAccount(displayName?: string): Promise<LiveAccount> {
   await ensureSdk();
   const keyring = createUserKeyring();
   const payAddress = getPayAddressFromKeyring(keyring);
+  const name = normalizeDisplayName(displayName);
   persist({
     kind: "generated",
     createdAt: Date.now(),
     keyring: toUserKeyringJson(keyring),
     payAddress,
+    displayName: name,
   });
-  return { kind: "generated", keyring, payAddress };
+  return { kind: "generated", keyring, payAddress, displayName: name };
+}
+
+export function updateStoredDisplayName(displayName: string): string {
+  const stored = readStoredAccount();
+  const name = normalizeDisplayName(displayName);
+  if (!stored) return name;
+  persist({ ...stored, displayName: name });
+  return name;
 }
 
 function randomChallenge(): Uint8Array<ArrayBuffer> {
@@ -81,7 +106,7 @@ async function createPasskeyCredential(): Promise<PublicKeyCredential> {
       user: {
         id: userId,
         name: `quanta-${Date.now()}`,
-        displayName: "Quanta",
+        displayName: DEFAULT_DISPLAY_NAME,
       },
       pubKeyCredParams: [
         { type: "public-key", alg: -7 },
@@ -137,7 +162,7 @@ function hasPrf(credential: PublicKeyCredential): boolean {
   return Boolean(results.prf?.results?.first);
 }
 
-export async function createPasskeyAccount(): Promise<LiveAccount> {
+export async function createPasskeyAccount(displayName?: string): Promise<LiveAccount> {
   await ensureSdk();
   if (!window.PublicKeyCredential) {
     throw new Error("This browser does not support passkeys.");
@@ -148,13 +173,15 @@ export async function createPasskeyAccount(): Promise<LiveAccount> {
   }
   const keyring = createUserKeyringFromPasskey(credential, PASSKEY_SALT);
   const payAddress = getPayAddressFromKeyring(keyring);
+  const name = normalizeDisplayName(displayName);
   persist({
     kind: "passkey",
     createdAt: Date.now(),
     keyring: toUserKeyringJson(keyring),
     payAddress,
+    displayName: name,
   });
-  return { kind: "passkey", keyring, payAddress };
+  return { kind: "passkey", keyring, payAddress, displayName: name };
 }
 
 export async function unlockPasskeyAccount(): Promise<LiveAccount> {
@@ -162,13 +189,15 @@ export async function unlockPasskeyAccount(): Promise<LiveAccount> {
   const credential = await getPasskeyCredential();
   const keyring = createUserKeyringFromPasskey(credential, PASSKEY_SALT);
   const payAddress = getPayAddressFromKeyring(keyring);
+  const displayName = normalizeDisplayName(readStoredAccount()?.displayName);
   persist({
     kind: "passkey",
     createdAt: Date.now(),
     keyring: toUserKeyringJson(keyring),
     payAddress,
+    displayName,
   });
-  return { kind: "passkey", keyring, payAddress };
+  return { kind: "passkey", keyring, payAddress, displayName };
 }
 
 export function clearAccount() {

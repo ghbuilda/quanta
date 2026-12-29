@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { isValidPayAddress } from "@anomaorg/anoma-app-sdk";
 import { AddressLine, AmountField, Avatar, Banner, CopyButton, EmptyState } from "../components/ui";
@@ -7,7 +7,7 @@ import { friendlyError } from "../lib/errors";
 import { encodeFragment } from "../lib/links";
 import { formatToken, parseUnits, uid } from "../lib/money";
 import { computeNets, minimizeTransfers } from "../lib/settleMath";
-import { readGroups, upsertGroup, type GroupMember, type GroupRecord } from "../lib/store";
+import { readGroups, renameOrganizerInGroups, upsertGroup, type GroupMember, type GroupRecord } from "../lib/store";
 import { useQuanta } from "../state/QuantaProvider";
 
 export function Groups() {
@@ -38,18 +38,28 @@ export function GroupEditor() {
   const navigate = useNavigate();
   const { account } = useQuanta();
   const [name, setName] = useState("Lisbon trip");
+  const organizerName = account?.displayName ?? "Daries";
   const [members, setMembers] = useState<GroupMember[]>([
-    { id: uid("p"), name: "You", payAddress: "" },
+    { id: uid("p"), name: organizerName, payAddress: "" },
     { id: uid("p"), name: "Alex", payAddress: "" },
     { id: uid("p"), name: "Sam", payAddress: "" },
   ]);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!account) return;
+    setMembers((current) => current.map((member, index) => (
+      index === 0 && (!member.name || member.name === "You" || member.name === "Daries")
+        ? { ...member, name: account.displayName, payAddress: account.payAddress }
+        : member
+    )));
+  }, [account]);
+
   async function save() {
     try {
       if (!account) throw new Error("Create an account first.");
       const next = [...members];
-      next[0] = { ...next[0], payAddress: account.payAddress, name: next[0].name || "You" };
+      next[0] = { ...next[0], payAddress: account.payAddress, name: next[0].name.trim() || account.displayName };
       for (let i = 1; i < next.length; i += 1) {
         if (!next[i].payAddress) {
           const created = await createEphemeralPayAddress();
@@ -87,7 +97,7 @@ export function GroupEditor() {
 
 export function GroupDetail() {
   const { id } = useParams();
-  const { token } = useQuanta();
+  const { token, account } = useQuanta();
   const [group, setGroup] = useState(() => readGroups().find((item) => item.id === id) ?? null);
   const [description, setDescription] = useState("Dinner");
   const [amount, setAmount] = useState("90");
@@ -102,6 +112,12 @@ export function GroupDetail() {
   }, [group, token]);
   const nets = useMemo(() => (group ? computeNets(group.members, expenses) : []), [group, expenses]);
   const legs = useMemo(() => minimizeTransfers(nets), [nets]);
+
+  useEffect(() => {
+    if (!account) return;
+    renameOrganizerInGroups(account.payAddress, account.displayName);
+    setGroup(readGroups().find((item) => item.id === id) ?? null);
+  }, [account, id]);
 
   if (!group) return <EmptyState title="Group not found" body="This group is not saved on this device." action={<Link to="/app/groups" className="btn btn-ghost">Back</Link>} />;
 
@@ -128,11 +144,17 @@ export function GroupDetail() {
     const next: Record<string, string> = {};
     for (const member of group.members) {
       const outgoing = legs.filter((leg) => leg.from === member.id);
+      const organizer = group.members.find((item) => item.payAddress === account?.payAddress) ?? group.members[0];
       const fragment = await encodeFragment({
         groupId: group.id, groupName: group.name, member,
+        organizerName: organizer?.name && organizer.name !== "You" ? organizer.name : account?.displayName,
         outgoing: outgoing.map((leg) => ({
           ...leg, amount: leg.amount.toString(),
-          toName: group.members.find((item) => item.id === leg.to)?.name,
+          toName: (() => {
+            const payee = group.members.find((item) => item.id === leg.to);
+            if (!payee?.name || payee.name === "You") return account?.displayName ?? "Organizer";
+            return payee.name;
+          })(),
           toAddress: group.members.find((item) => item.id === leg.to)?.payAddress,
         })),
       });

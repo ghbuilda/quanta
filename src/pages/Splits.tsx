@@ -31,6 +31,33 @@ function addressState(value: string): "empty" | "ok" | "bad" {
   return isValidPayAddress(value) ? "ok" : "bad";
 }
 
+function AddressStatus({
+  state,
+  invited,
+  onInvite,
+}: {
+  state: "empty" | "ok" | "bad";
+  invited: boolean;
+  onInvite: () => void;
+}) {
+  if (state === "ok") {
+    return (
+      <span className="addr-state ok" title="Valid Pay Address">
+        <span className="addr-check" aria-hidden="true">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M5 12.5 10 17l9-10" /></svg>
+        </span>
+        Valid
+      </span>
+    );
+  }
+  if (state === "bad") return <span className="addr-state bad">Check address</span>;
+  return (
+    <button type="button" className={`btn btn-ghost btn-small invite-later ${invited ? "btn-soft" : ""}`} onClick={onInvite}>
+      {invited ? "Invited later" : "Invite later"}
+    </button>
+  );
+}
+
 export function Splits() {
   const splits = readSplits();
   return (
@@ -76,6 +103,7 @@ export function SplitEditor() {
     { ...emptyMember(), name: "Rio", value: "25" },
   ]);
   const [error, setError] = useState<string | null>(null);
+  const [invited, setInvited] = useState<Record<string, boolean>>({});
 
   function update(id: string, patch: Partial<SplitMemberInput>) {
     setMembers((current) => current.map((member) => (member.id === id ? { ...member, ...patch } : member)));
@@ -160,9 +188,11 @@ export function SplitEditor() {
                     aria-invalid={state === "bad"}
                   />
                   <button type="button" className="btn btn-ghost btn-small" onClick={() => void pasteAddress(member.id)}>Paste</button>
-                  <span className={`addr-state ${state === "ok" ? "ok" : state === "bad" ? "bad" : ""}`}>
-                    {state === "ok" ? "Valid" : state === "bad" ? "Check" : "Added on save"}
-                  </span>
+                  <AddressStatus
+                    state={state}
+                    invited={Boolean(invited[member.id])}
+                    onInvite={() => setInvited((current) => ({ ...current, [member.id]: true }))}
+                  />
                 </div>
               </div>
             );

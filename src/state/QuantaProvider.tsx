@@ -12,6 +12,7 @@ import {
   createGeneratedAccount,
   createPasskeyAccount,
   loadAccount,
+  updateStoredDisplayName,
   type LiveAccount,
 } from "../lib/anoma/account";
 import { loadChains, pickBsc, pickUsdt, pingIndexer, type ConfigSource } from "../lib/anoma/api";
@@ -37,8 +38,9 @@ type QuantaContextValue = {
   sdkError: string | null;
   account: LiveAccount | null;
   accountLoading: boolean;
-  createDeviceAccount: () => Promise<void>;
-  createPasskey: () => Promise<void>;
+  createDeviceAccount: (displayName?: string) => Promise<void>;
+  createPasskey: (displayName?: string) => Promise<void>;
+  setDisplayName: (displayName: string) => void;
   chain: SupportedChainConfig | null;
   token: TokenRegistry | null;
   configSource: ConfigSource | null;
@@ -150,14 +152,19 @@ export function QuantaProvider({ children }: { children: ReactNode }) {
     }
   }, [account, chain, token, refreshBalance]);
 
-  const createDeviceAccount = useCallback(async () => {
-    const created = await createGeneratedAccount();
+  const createDeviceAccount = useCallback(async (displayName?: string) => {
+    const created = await createGeneratedAccount(displayName);
     setAccount(created);
   }, []);
 
-  const createPasskey = useCallback(async () => {
-    const created = await createPasskeyAccount();
+  const createPasskey = useCallback(async (displayName?: string) => {
+    const created = await createPasskeyAccount(displayName);
     setAccount(created);
+  }, []);
+
+  const setDisplayName = useCallback((displayName: string) => {
+    const name = updateStoredDisplayName(displayName);
+    setAccount((current) => (current ? { ...current, displayName: name } : current));
   }, []);
 
   const setMode = useCallback((next: Mode) => {
@@ -190,6 +197,7 @@ export function QuantaProvider({ children }: { children: ReactNode }) {
       accountLoading,
       createDeviceAccount,
       createPasskey,
+      setDisplayName,
       chain,
       token,
       configSource,
@@ -215,6 +223,7 @@ export function QuantaProvider({ children }: { children: ReactNode }) {
       accountLoading,
       createDeviceAccount,
       createPasskey,
+      setDisplayName,
       chain,
       token,
       configSource,

@@ -29,7 +29,7 @@ function ProductShot() {
                 <div className="kicker" style={{ marginBottom: 8 }}>Recent activity</div>
                 {[
                   ["Maya", "Studio payout", "Maya, Ken, Rio", "1,250.00"],
-                  ["Alex", "Lisbon trip", "Alex paid You", "30.00"],
+                  ["Alex", "Lisbon trip", "Alex paid Daries", "30.00"],
                   ["Ada", "Newsletter drop", "Ada, Noor", "840.00"],
                 ].map(([avatar, title, detail, amount]) => (
                   <div className="activity-row" key={title}>
@@ -214,9 +214,9 @@ export function Landing() {
             <div className="settle-amount" style={{ fontSize: 48 }}>30.00</div>
             <div className="muted caption" style={{ marginBottom: 18 }}>USDT · pay Alex privately</div>
             {[
-              ["Dinner in Alfama", "Paid by You", "90.00"],
+              ["Dinner in Alfama", "Paid by Daries", "90.00"],
               ["Airport taxi", "Paid by Alex", "36.00"],
-              ["Alex pays You", "Personal link", "30.00"],
+              ["Alex pays Daries", "Personal link", "30.00"],
             ].map(([title, detail, amount]) => (
               <div className="member-pay" key={title}>
                 <span>
