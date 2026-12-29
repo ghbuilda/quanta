@@ -9,22 +9,19 @@ const MEMBERS = [
 ];
 
 function CountUp({ value, play, reduce }: { value: number; play: boolean; reduce: boolean }) {
-  const [shown, setShown] = useState(reduce || play ? value : 0);
+  const [shown, setShown] = useState(value);
   useEffect(() => {
-    if (reduce) {
+    if (reduce || !play) {
       setShown(value);
       return;
     }
-    if (!play) {
-      setShown(0);
-      return;
-    }
+    const from = Math.round(value * 0.72 * 100) / 100;
     const start = performance.now();
     let frame = 0;
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / 780);
       const eased = 1 - (1 - t) ** 3;
-      setShown(t >= 1 ? value : Math.round(value * eased * 100) / 100);
+      setShown(t >= 1 ? value : Math.round((from + (value - from) * eased) * 100) / 100);
       if (t < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -161,7 +158,7 @@ export function SignatureVisual() {
               transition={{ duration: reduce ? 0 : 0.45, ease: "easeOut" }}
             >
               <div className="kicker">Collected once</div>
-              <div className="amount-lg">1,250.00 USDT</div>
+              <div className="amount-lg">1,250.00 <span>USDT</span></div>
               <div className="muted caption" style={{ marginTop: 6 }}>Splits into three private shares</div>
             </motion.div>
 

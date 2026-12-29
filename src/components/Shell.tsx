@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Tooltip from "@radix-ui/react-tooltip";
@@ -24,9 +24,16 @@ export function ThemeToggle() {
 }
 
 export function MarketingShell() {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   return (
     <div className="shell">
-      <header className="nav">
+      <header className={`nav ${scrolled ? "is-scrolled" : ""}`}>
         <div className="wrap nav-inner">
           <NavLink to="/" className="brand">
             <BrandMark />
