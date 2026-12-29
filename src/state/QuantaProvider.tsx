@@ -60,9 +60,13 @@ type QuantaContextValue = {
 const QuantaContext = createContext<QuantaContextValue | null>(null);
 
 function readTheme(): Theme {
-  const stored = localStorage.getItem("quanta.theme");
-  if (stored === "light" || stored === "dark") return stored;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return localStorage.getItem("quanta.theme") === "dark" ? "dark" : "light";
+}
+
+function applyTheme(theme: Theme) {
+  document.documentElement.dataset.theme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", theme === "dark" ? "#0b0b0f" : "#fafaf9");
 }
 
 export function QuantaProvider({ children }: { children: ReactNode }) {
@@ -84,7 +88,7 @@ export function QuantaProvider({ children }: { children: ReactNode }) {
   const setTheme = useCallback((next: Theme) => {
     setThemeState(next);
     localStorage.setItem("quanta.theme", next);
-    document.documentElement.dataset.theme = next;
+    applyTheme(next);
   }, []);
 
   const toggleTheme = useCallback(() => {
@@ -92,7 +96,7 @@ export function QuantaProvider({ children }: { children: ReactNode }) {
   }, [setTheme, theme]);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    applyTheme(theme);
   }, [theme]);
 
   const refreshNetwork = useCallback(async () => {
