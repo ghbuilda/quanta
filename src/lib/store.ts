@@ -1,4 +1,5 @@
 import type { UserKeyringJson } from "@anomaorg/anoma-app-sdk";
+import { createEphemeralPayAddress } from "./anoma/account";
 import type { SplitMemberInput } from "./splitMath";
 import type { Expense } from "./settleMath";
 
@@ -13,6 +14,7 @@ export type SplitRecord = {
   collectorKeyring: UserKeyringJson;
   members: SplitMemberInput[];
   previewBalance: string;
+  sample?: boolean;
   lastPayloadSummary?: {
     created: number;
     consumed: number;
@@ -35,6 +37,7 @@ export type GroupRecord = {
   members: GroupMember[];
   expenses: Array<Omit<Expense, "amount"> & { amount: string }>;
   settled: string[];
+  sample?: boolean;
 };
 
 export type ActivityItem = {
@@ -111,4 +114,92 @@ export function readActivity(): ActivityItem[] {
 export function pushActivity(item: ActivityItem) {
   const next = [item, ...readActivity()].slice(0, 20);
   localStorage.setItem(ACTIVITY_KEY, JSON.stringify(next));
+}
+
+function sampleIsStale() {
+  return readSplits().some((split) => split.id.startsWith("sample_") && split.collectorPayAddress === "sample");
+}
+
+export async function seedPreviewWorkspace(youAddress: string) {
+  const seeded = localStorage.getItem("quanta.sample.v1") === "1";
+  if (seeded && !sampleIsStale()) return;
+  if (!seeded && (readSplits().some((split) => !split.id.startsWith("sample_")) || readGroups().some((group) => !group.id.startsWith("sample_")) || readActivity().some((item) => !item.id.startsWith("sample_")))) {
+    return;
+  }
+
+  const [studio, maya, ken, rio, drop, ada, noor, alex, sam] = await Promise.all([
+    createEphemeralPayAddress(),
+    createEphemeralPayAddress(),
+    createEphemeralPayAddress(),
+    createEphemeralPayAddress(),
+    createEphemeralPayAddress(),
+    createEphemeralPayAddress(),
+    createEphemeralPayAddress(),
+    createEphemeralPayAddress(),
+    createEphemeralPayAddress(),
+  ]);
+
+  const keptSplits = readSplits().filter((split) => !split.id.startsWith("sample_"));
+  const keptGroups = readGroups().filter((group) => !group.id.startsWith("sample_"));
+  writeSplits([
+    {
+      id: "sample_studio",
+      name: "Studio payout",
+      note: "March revenue",
+      createdAt: Date.now() - 36e5,
+      collectorPayAddress: studio.payAddress,
+      collectorKeyring: studio.keyring,
+      members: [
+        { id: "m1", name: "Maya", payAddress: maya.payAddress, kind: "percent", value: "40" },
+        { id: "m2", name: "Ken", payAddress: ken.payAddress, kind: "percent", value: "35" },
+        { id: "m3", name: "Rio", payAddress: rio.payAddress, kind: "percent", value: "25" },
+      ],
+      previewBalance: "1250",
+      sample: true,
+    },
+    {
+      id: "sample_drop",
+      name: "Newsletter drop",
+      note: "Issue 18",
+      createdAt: Date.now() - 864e5,
+      collectorPayAddress: drop.payAddress,
+      collectorKeyring: drop.keyring,
+      members: [
+        { id: "m4", name: "Ada", payAddress: ada.payAddress, kind: "percent", value: "50" },
+        { id: "m5", name: "Noor", payAddress: noor.payAddress, kind: "percent", value: "50" },
+      ],
+      previewBalance: "840",
+      sample: true,
+    },
+    ...keptSplits,
+  ]);
+  writeGroups([
+    {
+      id: "sample_lisbon",
+      name: "Lisbon trip",
+      createdAt: Date.now() - 72e5,
+      members: [
+        { id: "p1", name: "You", payAddress: youAddress },
+        { id: "p2", name: "Alex", payAddress: alex.payAddress },
+        { id: "p3", name: "Sam", payAddress: sam.payAddress },
+      ],
+      expenses: [
+        { id: "e1", description: "Dinner in Alfama", amount: "90", paidBy: "p1", sharedBy: ["p1", "p2", "p3"] },
+        { id: "e2", description: "Airport taxi", amount: "36", paidBy: "p2", sharedBy: ["p1", "p2", "p3"] },
+      ],
+      settled: [],
+      sample: true,
+    },
+    ...keptGroups,
+  ]);
+  localStorage.setItem(
+    ACTIVITY_KEY,
+    JSON.stringify([
+      { id: "sample_a1", kind: "split", title: "Studio payout", amount: "1,250.00 USDT", mode: "preview", at: Date.now() - 36e5, detail: "Sample receipt. No funds moved." },
+      { id: "sample_a2", kind: "settle", title: "Lisbon trip", amount: "30.00 USDT", mode: "preview", at: Date.now() - 72e5, detail: "Sample receipt. No funds moved." },
+      { id: "sample_a3", kind: "split", title: "Newsletter drop", amount: "840.00 USDT", mode: "preview", at: Date.now() - 864e5, detail: "Sample receipt. No funds moved." },
+    ]),
+  );
+  writePreviewBalance("1250");
+  localStorage.setItem("quanta.sample.v1", "1");
 }

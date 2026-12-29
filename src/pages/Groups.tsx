@@ -69,13 +69,11 @@ export function GroupEditor() {
       {error ? <Banner tone="warn">{error}</Banner> : null}
       <div className="card">
         <div className="field"><label>Group name</label><input value={name} onChange={(e) => setName(e.target.value)} /></div>
-        <div className="row" style={{ marginBottom: 16 }}>
-          {members.map((member) => <span className="chip" key={member.id}><Avatar name={member.name || "Member"} size={28} />{member.name || "Member"}</span>)}
-        </div>
         {members.map((member, index) => (
-          <div className="list-item" key={member.id} style={{ marginBottom: 8 }}>
-            <input className="plain-input" style={{ width: 140 }} value={member.name} onChange={(e) => setMembers((c) => c.map((item) => item.id === member.id ? { ...item, name: e.target.value } : item))} />
-            <input className="plain-input" style={{ flex: 1 }} placeholder={index === 0 ? "Your Pay Address is added automatically" : "Pay Address"} value={member.payAddress} onChange={(e) => setMembers((c) => c.map((item) => item.id === member.id ? { ...item, payAddress: e.target.value } : item))} />
+          <div className="member-row" key={member.id} style={{ gridTemplateColumns: "44px minmax(90px, 0.7fr) minmax(180px, 1.4fr)" }}>
+            <Avatar name={member.name || "Member"} size={40} />
+            <input className="inline-input" value={member.name} onChange={(e) => setMembers((c) => c.map((item) => item.id === member.id ? { ...item, name: e.target.value } : item))} aria-label="Member name" />
+            <input className="plain-input" placeholder={index === 0 ? "Your Pay Address is added automatically" : "Pay Address, optional"} value={member.payAddress} onChange={(e) => setMembers((c) => c.map((item) => item.id === member.id ? { ...item, payAddress: e.target.value } : item))} />
           </div>
         ))}
         <div className="row">

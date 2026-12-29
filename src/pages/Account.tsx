@@ -6,7 +6,7 @@ import { useQuanta } from "../state/QuantaProvider";
 
 export function Account() {
   const {
-    account, createDeviceAccount, createPasskey, token, mode, setMode,
+    account, createDeviceAccount, createPasskey, token, mode,
     liveBalance, previewBalance, setPreviewBalance, refreshBalance, balanceError,
   } = useQuanta();
   const [busy, setBusy] = useState(false);
@@ -63,9 +63,9 @@ export function Account() {
           <button className="btn btn-ghost" onClick={() => void refreshBalance()}>Refresh</button>
         </div>
         <div className="card stack">
-          <div className="row">
-            <button className={`btn btn-small ${mode === "preview" ? "btn-primary" : "btn-ghost"}`} onClick={() => setMode("preview")}>Preview</button>
-            <button className={`btn btn-small ${mode === "live" ? "btn-primary" : "btn-ghost"}`} onClick={() => setMode("live")}>Live</button>
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <strong>{mode === "preview" ? "Preview balance" : "Live mode"}</strong>
+            <span className="pill">{mode === "preview" ? "Preview" : "Live"}</span>
           </div>
           {mode === "preview" ? (
             <>

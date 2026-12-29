@@ -27,6 +27,23 @@ export function formatToken(amount: bigint, decimals: number, symbol: string): s
   return `${formatUnits(amount, decimals)} ${symbol}`;
 }
 
+export function formatDisplay(amount: bigint, decimals: number, fractionDigits = 2): string {
+  const negative = amount < 0n;
+  const value = negative ? -amount : amount;
+  const base = 10n ** BigInt(decimals);
+  const whole = value / base;
+  const fraction = value % base;
+  const scale = 10n ** BigInt(Math.max(decimals - fractionDigits, 0));
+  const rounded = decimals >= fractionDigits ? fraction / scale : fraction * 10n ** BigInt(fractionDigits - decimals);
+  const frac = rounded.toString().padStart(fractionDigits, "0");
+  const text = `${whole.toLocaleString("en-US")}.${frac}`;
+  return negative ? `-${text}` : text;
+}
+
+export function formatDisplayToken(amount: bigint, decimals: number, symbol: string): string {
+  return `${formatDisplay(amount, decimals)} ${symbol}`;
+}
+
 export function shortenAddress(value: string, size = 6): string {
   if (value.length <= size * 2 + 1) return value;
   return `${value.slice(0, size)}…${value.slice(-size)}`;
