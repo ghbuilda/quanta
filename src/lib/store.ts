@@ -120,10 +120,30 @@ function sampleIsStale() {
   return readSplits().some((split) => split.id.startsWith("sample_") && split.collectorPayAddress === "sample");
 }
 
-export async function seedPreviewWorkspace(youAddress: string) {
+export function renameOrganizerInGroups(youAddress: string, displayName: string) {
+  const groups = readGroups();
+  let changed = false;
+  const next = groups.map((group) => ({
+    ...group,
+    members: group.members.map((member) => {
+      if (member.payAddress === youAddress && (member.name === "You" || !member.name.trim())) {
+        changed = true;
+        return { ...member, name: displayName };
+      }
+      return member;
+    }),
+  }));
+  if (changed) writeGroups(next);
+}
+
+export async function seedPreviewWorkspace(youAddress: string, displayName: string) {
   const seeded = localStorage.getItem("quanta.sample.v1") === "1";
-  if (seeded && !sampleIsStale()) return;
+  if (seeded && !sampleIsStale()) {
+    renameOrganizerInGroups(youAddress, displayName);
+    return;
+  }
   if (!seeded && (readSplits().some((split) => !split.id.startsWith("sample_")) || readGroups().some((group) => !group.id.startsWith("sample_")) || readActivity().some((item) => !item.id.startsWith("sample_")))) {
+    renameOrganizerInGroups(youAddress, displayName);
     return;
   }
 
@@ -179,7 +199,7 @@ export async function seedPreviewWorkspace(youAddress: string) {
       name: "Lisbon trip",
       createdAt: Date.now() - 72e5,
       members: [
-        { id: "p1", name: "You", payAddress: youAddress },
+        { id: "p1", name: displayName, payAddress: youAddress },
         { id: "p2", name: "Alex", payAddress: alex.payAddress },
         { id: "p3", name: "Sam", payAddress: sam.payAddress },
       ],

@@ -128,11 +128,12 @@ export function AppShell() {
                 <DropdownMenu.Root>
                   <DropdownMenu.Trigger asChild>
                     <button className="icon-btn" aria-label="Account menu">
-                      <Avatar name="You" size={28} />
+                      <Avatar name={account.displayName} size={28} />
                     </button>
                   </DropdownMenu.Trigger>
                   <DropdownMenu.Portal>
                     <DropdownMenu.Content className="menu-card" sideOffset={8} align="end" style={{ minWidth: 240 }}>
+                      <div className="caption muted" style={{ marginBottom: 6 }}>{account.displayName}</div>
                       <div className="caption muted" style={{ marginBottom: 6 }}>Pay Address</div>
                       <div className="addr">{account.payAddress.slice(0, 12)}…{account.payAddress.slice(-6)}</div>
                       <DropdownMenu.Item

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { Avatar, PrivateBadge } from "./ui";
 
@@ -8,10 +8,17 @@ const MEMBERS = [
   { name: "Rio", amount: 312.5, path: "M 210 18 C 210 92, 358 108, 358 214" },
 ];
 
-function CountUp({ value, play }: { value: number; play: boolean }) {
-  const [shown, setShown] = useState(play ? value : 0);
+function CountUp({ value, play, reduce }: { value: number; play: boolean; reduce: boolean }) {
+  const [shown, setShown] = useState(reduce || play ? value : 0);
   useEffect(() => {
-    if (!play) return;
+    if (reduce) {
+      setShown(value);
+      return;
+    }
+    if (!play) {
+      setShown(0);
+      return;
+    }
     const start = performance.now();
     let frame = 0;
     const tick = (now: number) => {
@@ -22,12 +29,100 @@ function CountUp({ value, play }: { value: number; play: boolean }) {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [play, value]);
+  }, [play, reduce, value]);
   return <span className="mono">{shown.toFixed(2)}</span>;
 }
 
+function Packet({
+  path,
+  play,
+  delay,
+  reduce,
+  cycle,
+}: {
+  path: string;
+  play: boolean;
+  delay: number;
+  reduce: boolean;
+  cycle: number;
+}) {
+  const pathRef = useRef<SVGPathElement>(null);
+  const [point, setPoint] = useState({ x: 210, y: 18 });
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const node = pathRef.current;
+    if (!node) return;
+    const length = node.getTotalLength();
+    const end = node.getPointAtLength(length);
+    if (reduce) {
+      setPoint({ x: end.x, y: end.y });
+      setVisible(true);
+      return;
+    }
+    if (!play) {
+      const start = node.getPointAtLength(0);
+      setPoint({ x: start.x, y: start.y });
+      setVisible(false);
+      return;
+    }
+
+    let frame = 0;
+    let startAt = 0;
+    const duration = 1150;
+    const tick = (now: number) => {
+      if (!startAt) startAt = now + delay;
+      if (now < startAt) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
+      const t = Math.min(1, (now - startAt) / duration);
+      const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      const next = node.getPointAtLength(length * eased);
+      setPoint({ x: next.x, y: next.y });
+      setVisible(true);
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [cycle, delay, path, play, reduce]);
+
+  return (
+    <g>
+      <path ref={pathRef} d={path} fill="none" stroke="var(--line-strong)" strokeWidth="1.5" />
+      <circle
+        className="quantum-dot"
+        data-packet="true"
+        cx={point.x}
+        cy={point.y}
+        r="9"
+        opacity={visible ? 1 : 0}
+      />
+    </g>
+  );
+}
+
+function FlowLane({ play, reduce, cycle }: { play: boolean; reduce: boolean; cycle: number }) {
+  return (
+    <div className="flow-stage">
+      <svg className="flow-svg" viewBox="0 0 420 230">
+        {MEMBERS.map((member, index) => (
+          <Packet
+            key={`${member.name}-${cycle}`}
+            path={member.path}
+            play={play}
+            delay={index * 120}
+            reduce={reduce}
+            cycle={cycle}
+          />
+        ))}
+      </svg>
+    </div>
+  );
+}
+
 export function SignatureVisual() {
-  const reduce = useReducedMotion();
+  const reduce = Boolean(useReducedMotion());
   const [cycle, setCycle] = useState(0);
   const [phase, setPhase] = useState(reduce ? 3 : 0);
 
@@ -38,15 +133,13 @@ export function SignatureVisual() {
     }
     setPhase(0);
     const timers = [
-      window.setTimeout(() => setPhase(1), 500),
-      window.setTimeout(() => setPhase(2), 1200),
-      window.setTimeout(() => setPhase(3), 2200),
+      window.setTimeout(() => setPhase(1), 420),
+      window.setTimeout(() => setPhase(2), 1700),
+      window.setTimeout(() => setPhase(3), 1900),
       window.setTimeout(() => setCycle((value) => value + 1), 8600),
     ];
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [cycle, reduce]);
-
-  const packets = useMemo(() => MEMBERS, []);
 
   return (
     <div className="stage" aria-hidden="true">
@@ -65,41 +158,21 @@ export function SignatureVisual() {
               key={`card-${cycle}`}
               initial={reduce ? false : { opacity: 0, y: 16, scale: 0.98 }}
               animate={{ opacity: phase >= 1 ? 0.92 : 1, y: phase >= 1 ? -6 : 0, scale: 1 }}
-              transition={{ duration: 0.45, ease: "easeOut" }}
+              transition={{ duration: reduce ? 0 : 0.45, ease: "easeOut" }}
             >
               <div className="kicker">Collected once</div>
               <div className="amount-lg">1,250.00 USDT</div>
               <div className="muted caption" style={{ marginTop: 6 }}>Splits into three private shares</div>
             </motion.div>
 
-            <div className="flow-stage">
-              <svg className="flow-svg" viewBox="0 0 420 230">
-                {packets.map((member) => (
-                  <path key={member.name} d={member.path} fill="none" stroke="var(--line-strong)" strokeWidth="1.5" />
-                ))}
-                {phase >= 1
-                  ? packets.map((member, index) => (
-                      <motion.circle
-                        key={`${member.name}-${cycle}`}
-                        r="11"
-                        fill="var(--accent)"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ delay: index * 0.12 }}
-                      >
-                        <animateMotion dur="1.15s" begin={`${index * 0.12}s`} fill="freeze" path={member.path} />
-                      </motion.circle>
-                    ))
-                  : null}
-              </svg>
-            </div>
+            <FlowLane play={phase >= 1} reduce={reduce} cycle={cycle} />
 
             <div className="dest-row">
               {MEMBERS.map((member) => (
                 <div className="dest" key={member.name}>
                   <Avatar name={member.name} size={36} />
                   <div style={{ marginTop: 6, fontSize: 14 }}>{member.name}</div>
-                  <CountUp value={member.amount} play={phase >= 3} />
+                  <CountUp value={member.amount} play={phase >= 3} reduce={reduce} />
                 </div>
               ))}
             </div>

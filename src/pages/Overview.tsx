@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Avatar, Banner, PrivateBadge } from "../components/ui";
 import { formatDisplay } from "../lib/money";
-import { readActivity, readGroups, readSplits, seedPreviewWorkspace } from "../lib/store";
+import { readActivity, readGroups, readSplits, renameOrganizerInGroups, seedPreviewWorkspace } from "../lib/store";
 import { useQuanta } from "../state/QuantaProvider";
 import { Account } from "./Account";
 
@@ -21,7 +21,8 @@ export function Overview() {
   useEffect(() => {
     if (mode !== "preview" || !account) return;
     let cancelled = false;
-    void seedPreviewWorkspace(account.payAddress).then(() => {
+    renameOrganizerInGroups(account.payAddress, account.displayName);
+    void seedPreviewWorkspace(account.payAddress, account.displayName).then(() => {
       if (cancelled) return;
       if (previewBalance === 0n && token) setPreviewBalance(1250n * 10n ** BigInt(token.decimals));
       setTick((value) => value + 1);
