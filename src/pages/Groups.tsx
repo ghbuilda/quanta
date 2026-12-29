@@ -1,7 +1,14 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { isValidPayAddress } from "@anomaorg/anoma-app-sdk";
-import { AddressLine, Banner } from "../components/ui";
+import {
+  AddressLine,
+  AmountField,
+  Avatar,
+  Banner,
+  CopyButton,
+  EmptyState,
+} from "../components/ui";
 import { createEphemeralPayAddress } from "../lib/anoma/account";
 import { friendlyError } from "../lib/errors";
 import { encodeFragment } from "../lib/links";
@@ -24,17 +31,25 @@ export function Groups() {
         </Link>
       </div>
       {groups.length === 0 ? (
-        <div className="empty card">
-          <h3>No groups yet</h3>
-          <p>Create a group and share a private link with the people involved.</p>
-        </div>
+        <EmptyState
+          title="No groups yet"
+          body="Create a group and share a private link with the people involved."
+          action={
+            <Link to="/app/groups/new" className="btn btn-primary">
+              Create a group
+            </Link>
+          }
+        />
       ) : (
         <div className="list">
           {groups.map((group) => (
             <Link key={group.id} to={`/app/groups/${group.id}`} className="list-item">
-              <div>
-                <strong>{group.name}</strong>
-                <div className="muted">{group.members.length} members</div>
+              <div className="person">
+                <Avatar name={group.name} />
+                <div>
+                  <strong>{group.name}</strong>
+                  <div className="muted">{group.members.length} members</div>
+                </div>
               </div>
               <span className="muted">Open</span>
             </Link>
@@ -100,15 +115,18 @@ export function GroupEditor() {
           <input value={name} onChange={(event) => setName(event.target.value)} />
         </div>
         {members.map((member, index) => (
-          <div className="member-editor" key={member.id}>
-            <input
-              value={member.name}
-              onChange={(event) =>
-                setMembers((current) =>
-                  current.map((item) => (item.id === member.id ? { ...item, name: event.target.value } : item)),
-                )
-              }
-            />
+          <div className="list-item" key={member.id} style={{ marginBottom: 8 }}>
+            <div className="person" style={{ flex: 1 }}>
+              <Avatar name={member.name || "Member"} />
+              <input
+                value={member.name}
+                onChange={(event) =>
+                  setMembers((current) =>
+                    current.map((item) => (item.id === member.id ? { ...item, name: event.target.value } : item)),
+                  )
+                }
+              />
+            </div>
             <input
               placeholder={index === 0 ? "Your Pay Address is added automatically" : "Pay Address"}
               value={member.payAddress}
@@ -120,9 +138,6 @@ export function GroupEditor() {
                 )
               }
             />
-            <span />
-            <span />
-            <span />
           </div>
         ))}
         <div className="row">
@@ -143,7 +158,7 @@ export function GroupEditor() {
 
 export function GroupDetail() {
   const { id } = useParams();
-  const { token, account } = useQuanta();
+  const { token } = useQuanta();
   const [group, setGroup] = useState(() => readGroups().find((item) => item.id === id) ?? null);
   const [description, setDescription] = useState("Dinner");
   const [amount, setAmount] = useState("90");
@@ -165,10 +180,15 @@ export function GroupDetail() {
 
   if (!group) {
     return (
-      <div className="empty card">
-        <h3>Group not found</h3>
-        <Link to="/app/groups">Back to groups</Link>
-      </div>
+      <EmptyState
+        title="Group not found"
+        body="This group is not saved on this device."
+        action={
+          <Link to="/app/groups" className="btn btn-ghost">
+            Back to groups
+          </Link>
+        }
+      />
     );
   }
 
@@ -189,7 +209,7 @@ export function GroupDetail() {
           {
             id: uid("e"),
             description,
-            amount,
+            amount: amount.replace(/,/g, ""),
             paidBy: paidBy || group.members[0].id,
             sharedBy: group.members.map((member) => member.id),
           },
@@ -237,7 +257,7 @@ export function GroupDetail() {
         </div>
         <div className="row">
           <button className="btn btn-ghost" onClick={() => void makeGroupLink()}>
-            Copy group link
+            Create group link
           </button>
           <button className="btn btn-primary" onClick={() => void makePersonalLinks()}>
             Create settle-up links
@@ -245,14 +265,23 @@ export function GroupDetail() {
         </div>
       </div>
       {error ? <Banner tone="warn">{error}</Banner> : null}
-      {groupLink ? <Banner>Group link ready: {groupLink}</Banner> : null}
+      {groupLink ? (
+        <div className="card stack" style={{ marginBottom: 16 }}>
+          <div className="muted">Group link</div>
+          <div className="addr">{groupLink}</div>
+          <CopyButton value={groupLink} label="Copy group link" />
+        </div>
+      ) : null}
       <div className="grid-2">
         <div className="card">
           <h3>Members</h3>
           <div className="list">
             {group.members.map((member) => (
               <div className="list-item" key={member.id}>
-                <strong>{member.name}</strong>
+                <div className="person">
+                  <Avatar name={member.name} />
+                  <strong>{member.name}</strong>
+                </div>
                 <AddressLine value={member.payAddress} />
               </div>
             ))}
@@ -264,10 +293,12 @@ export function GroupDetail() {
             <label>What was it</label>
             <input value={description} onChange={(event) => setDescription(event.target.value)} />
           </div>
-          <div className="field">
-            <label>Amount</label>
-            <input value={amount} onChange={(event) => setAmount(event.target.value)} />
-          </div>
+          <AmountField
+            label="Amount"
+            value={amount}
+            onChange={setAmount}
+            suffix={token?.symbol ?? "USDT"}
+          />
           <div className="field">
             <label>Paid by</label>
             <select value={paidBy} onChange={(event) => setPaidBy(event.target.value)}>
@@ -286,15 +317,18 @@ export function GroupDetail() {
       <div className="card" style={{ marginTop: 16 }}>
         <h3>Expenses</h3>
         {group.expenses.length === 0 ? (
-          <p className="muted">No expenses yet.</p>
+          <p className="muted">No expenses yet. Add the first shared cost to see who owes whom.</p>
         ) : (
           <div className="list">
             {group.expenses.map((expense) => (
               <div className="list-item" key={expense.id}>
-                <div>
-                  <strong>{expense.description}</strong>
-                  <div className="muted">
-                    Paid by {group.members.find((member) => member.id === expense.paidBy)?.name}
+                <div className="person">
+                  <Avatar name={group.members.find((member) => member.id === expense.paidBy)?.name ?? "Paid"} />
+                  <div>
+                    <strong>{expense.description}</strong>
+                    <div className="muted">
+                      Paid by {group.members.find((member) => member.id === expense.paidBy)?.name}
+                    </div>
                   </div>
                 </div>
                 <span className="mono">
@@ -311,33 +345,48 @@ export function GroupDetail() {
           <p className="muted">Everyone is settled, or there are no expenses yet.</p>
         ) : (
           <div className="list">
-            {legs.map((leg, index) => (
-              <div className="list-item" key={`${leg.from}-${leg.to}-${index}`}>
-                <span>
-                  {group.members.find((member) => member.id === leg.from)?.name} pays{" "}
-                  {group.members.find((member) => member.id === leg.to)?.name}
-                </span>
-                <span className="mono">
-                  {token ? formatToken(leg.amount, token.decimals, token.symbol) : leg.amount.toString()}
-                </span>
-              </div>
-            ))}
+            {legs.map((leg, index) => {
+              const from = group.members.find((member) => member.id === leg.from);
+              const to = group.members.find((member) => member.id === leg.to);
+              return (
+                <div className="list-item" key={`${leg.from}-${leg.to}-${index}`}>
+                  <div className="person">
+                    <Avatar name={from?.name ?? "Member"} />
+                    <span>
+                      {from?.name} pays {to?.name}
+                    </span>
+                  </div>
+                  <span className="mono">
+                    {token ? formatToken(leg.amount, token.decimals, token.symbol) : leg.amount.toString()}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
         {Object.keys(shareLinks).length > 0 ? (
           <div className="stack" style={{ marginTop: 16 }}>
             {group.members.map((member) =>
               shareLinks[member.id] ? (
-                <div key={member.id}>
-                  <div className="muted">{member.name}</div>
-                  <div className="addr">{shareLinks[member.id]}</div>
-                  <Link to={shareLinks[member.id].replace(window.location.origin, "")}>Open personal link</Link>
+                <div className="list-item" key={member.id}>
+                  <div className="person">
+                    <Avatar name={member.name} />
+                    <div>
+                      <strong>{member.name}</strong>
+                      <div className="addr">{shareLinks[member.id]}</div>
+                    </div>
+                  </div>
+                  <div className="row">
+                    <CopyButton value={shareLinks[member.id]} />
+                    <a className="btn btn-ghost btn-small" href={shareLinks[member.id]}>
+                      Open
+                    </a>
+                  </div>
                 </div>
               ) : null,
             )}
           </div>
         ) : null}
-        {account ? <p className="muted">Signed in as {account.payAddress.slice(0, 12)}…</p> : null}
       </div>
     </div>
   );

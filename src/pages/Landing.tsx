@@ -1,4 +1,70 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+
+const MEMBERS = [
+  { name: "Maya", amount: "500.00" },
+  { name: "Ken", amount: "437.50" },
+  { name: "Rio", amount: "312.50" },
+];
+
+function HeroVisual() {
+  const [step, setStep] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setStep((current) => (current + 1) % 5);
+    }, 1100);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const collector = step === 0 ? "1,250.00" : step >= 4 ? "1,250.00" : "0.00";
+
+  return (
+    <div className="visual" aria-hidden="true">
+      <div className="visual-head">
+        <strong>Studio payout</strong>
+        <span className="pill pill-accent">One private transfer</span>
+      </div>
+      <div className="pay-card">
+        <div className="muted">Collector balance</div>
+        <div className="amount">{collector} USDT</div>
+      </div>
+      <div className="flow-track">
+        <svg viewBox="0 0 320 42" preserveAspectRatio="none">
+          <path d="M160 2 C160 18, 54 18, 54 40" fill="none" stroke="currentColor" opacity="0.18" />
+          <path d="M160 2 C160 18, 160 18, 160 40" fill="none" stroke="currentColor" opacity="0.18" />
+          <path d="M160 2 C160 18, 266 18, 266 40" fill="none" stroke="currentColor" opacity="0.18" />
+          {step > 0 && step < 4 ? (
+            <>
+              <circle className="flow-dot" cx="160" cy="4" r="3.5" style={{ ["--dx" as string]: "-106px" }} />
+              <circle className="flow-dot" cx="160" cy="4" r="3.5" style={{ ["--dx" as string]: "0px" }} />
+              <circle className="flow-dot" cx="160" cy="4" r="3.5" style={{ ["--dx" as string]: "106px" }} />
+            </>
+          ) : null}
+        </svg>
+      </div>
+      <div className="split-row">
+        {MEMBERS.map((member, index) => (
+          <div key={member.name} className={`member-card ${step > index ? "is-live" : ""}`}>
+            <div className="muted">{member.name}</div>
+            <strong className="mono">{step > index ? member.amount : "—"}</strong>
+          </div>
+        ))}
+      </div>
+      <div className="chain-card">
+        <div className="muted">What the public chain sees</div>
+        <div className="redacted">
+          <span />
+          <span />
+          <span />
+        </div>
+        <p className="muted" style={{ margin: "10px 0 0" }}>
+          A private payment happened. Sender, recipients, and amounts stay hidden.
+        </p>
+      </div>
+    </div>
+  );
+}
 
 export function Landing() {
   return (
@@ -21,42 +87,7 @@ export function Landing() {
               </a>
             </div>
           </div>
-          <div className="visual" aria-hidden="true">
-            <div className="visual-head">
-              <strong>Studio payout</strong>
-              <span className="pill pill-accent">One private transfer</span>
-            </div>
-            <div className="pay-card">
-              <div className="muted">Collector balance</div>
-              <div className="amount">1,250.00 USDT</div>
-            </div>
-            <div className="flow-line" />
-            <div className="split-row">
-              <div className="member-card">
-                <div className="muted">Maya</div>
-                <strong className="mono">500.00</strong>
-              </div>
-              <div className="member-card">
-                <div className="muted">Ken</div>
-                <strong className="mono">437.50</strong>
-              </div>
-              <div className="member-card">
-                <div className="muted">Rio</div>
-                <strong className="mono">312.50</strong>
-              </div>
-            </div>
-            <div className="chain-card">
-              <div className="muted">What the public chain sees</div>
-              <div className="redacted">
-                <span />
-                <span />
-                <span />
-              </div>
-              <p className="muted" style={{ margin: "10px 0 0" }}>
-                A private payment happened. Sender, recipients, and amounts stay hidden.
-              </p>
-            </div>
-          </div>
+          <HeroVisual />
         </div>
       </section>
 

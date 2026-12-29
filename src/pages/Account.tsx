@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { AddressLine, Banner } from "../components/ui";
+import { AddressLine, AmountField, Avatar, Banner } from "../components/ui";
 import { friendlyError } from "../lib/errors";
-import { formatToken, parseUnits } from "../lib/money";
+import { formatToken, formatUnits, parseUnits } from "../lib/money";
 import { useQuanta } from "../state/QuantaProvider";
 
 export function Account() {
@@ -22,7 +22,7 @@ export function Account() {
   } = useQuanta();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [previewInput, setPreviewInput] = useState("1250");
+  const [previewInput, setPreviewInput] = useState("1,250");
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -63,53 +63,54 @@ export function Account() {
       ) : (
         <div className="stack">
           <div className="card">
-            <div className="muted">Pay Address</div>
+            <div className="person" style={{ marginBottom: 14 }}>
+              <Avatar name="You" size={44} />
+              <div>
+                <strong>Your Pay Address</strong>
+                <div className="muted">Created with {account.kind === "passkey" ? "a passkey" : "a device key"}.</div>
+              </div>
+            </div>
             <AddressLine value={account.payAddress} />
-            <p className="muted">Created with {account.kind === "passkey" ? "a passkey" : "a device key"}.</p>
           </div>
-          <div className="card stack">
-            <h3>Balance</h3>
-            <p>
-              Live shielded balance:{" "}
-              <span className="mono">
-                {token && liveBalance !== null
-                  ? formatToken(liveBalance, token.decimals, token.symbol)
-                  : "—"}
-              </span>
-            </p>
-            {balanceError ? <Banner tone="warn">{balanceError}</Banner> : null}
-            <p className="muted">
-              To add funds, send USDT from{" "}
-              <a href="https://anomapay.app" target="_blank" rel="noreferrer">
-                anomapay.app
-              </a>{" "}
-              to this Pay Address, then refresh.
-            </p>
-            <button className="btn btn-ghost" onClick={() => void refreshBalance()}>
-              Refresh live balance
-            </button>
-          </div>
-          <div className="card stack">
-            <h3>Mode</h3>
-            <div className="row">
-              <button className={`btn ${mode === "preview" ? "btn-primary" : "btn-ghost"}`} onClick={() => setMode("preview")}>
-                Preview
-              </button>
-              <button className={`btn ${mode === "live" ? "btn-primary" : "btn-ghost"}`} onClick={() => setMode("live")}>
-                Live
+          <div className="grid-2">
+            <div className="card stack">
+              <div className="muted">Live shielded balance</div>
+              <div className="balance-hero">
+                {token && liveBalance !== null ? formatUnits(liveBalance, token.decimals) : "—"}
+                <span className="muted" style={{ fontSize: 16, marginLeft: 8 }}>
+                  {token?.symbol ?? "USDT"}
+                </span>
+              </div>
+              {balanceError ? <Banner tone="warn">{balanceError}</Banner> : null}
+              <p className="muted">
+                To add funds, send USDT from{" "}
+                <a href="https://anomapay.app" target="_blank" rel="noreferrer">
+                  anomapay.app
+                </a>{" "}
+                to this Pay Address, then refresh.
+              </p>
+              <button className="btn btn-ghost" onClick={() => void refreshBalance()}>
+                Refresh live balance
               </button>
             </div>
-            {mode === "preview" ? (
-              <>
-                <p className="muted">
-                  Preview uses a local balance so you can rehearse a payout. It never shows a fake transaction hash.
-                </p>
-                <div className="row">
-                  <input
-                    className="field-input"
+            <div className="card stack">
+              <div className="muted">Mode</div>
+              <div className="mode-switch">
+                <button className={`btn btn-small ${mode === "preview" ? "btn-primary" : "btn-ghost"}`} onClick={() => setMode("preview")}>
+                  Preview
+                </button>
+                <button className={`btn btn-small ${mode === "live" ? "btn-primary" : "btn-ghost"}`} onClick={() => setMode("live")}>
+                  Live
+                </button>
+              </div>
+              {mode === "preview" ? (
+                <>
+                  <AmountField
+                    label="Preview balance"
                     value={previewInput}
-                    onChange={(event) => setPreviewInput(event.target.value)}
-                    aria-label="Preview balance"
+                    onChange={setPreviewInput}
+                    suffix={token?.symbol ?? "USDT"}
+                    hint="Used to rehearse a payout. No funds move."
                   />
                   <button
                     className="btn btn-soft"
@@ -120,15 +121,15 @@ export function Account() {
                   >
                     Set preview balance
                   </button>
-                </div>
-                <p className="mono">
-                  Current preview balance:{" "}
-                  {token ? formatToken(previewBalance, token.decimals, token.symbol) : "—"}
-                </p>
-              </>
-            ) : (
-              <p className="muted">Live mode spends the shielded balance reported by the indexer.</p>
-            )}
+                  <p className="mono">
+                    Current preview balance:{" "}
+                    {token ? formatToken(previewBalance, token.decimals, token.symbol) : "—"}
+                  </p>
+                </>
+              ) : (
+                <p className="muted">Live mode spends the shielded balance reported by the indexer.</p>
+              )}
+            </div>
           </div>
           <p className="muted">
             Network: {chain?.networkName ?? "BNB Smart Chain"} ·{" "}

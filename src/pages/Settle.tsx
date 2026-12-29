@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { Banner } from "../components/ui";
+import { Avatar, Banner, PrivateBadge, Sheet } from "../components/ui";
 import {
   buildSignedMultiTransfer,
   createPreviewResource,
@@ -10,7 +10,7 @@ import {
 import { readShieldedBalance } from "../lib/anoma/balance";
 import { friendlyError } from "../lib/errors";
 import { decodeFragment, readHashParam } from "../lib/links";
-import { formatToken } from "../lib/money";
+import { formatToken, formatUnits } from "../lib/money";
 import { readGroups, type GroupRecord } from "../lib/store";
 import { useQuanta } from "../state/QuantaProvider";
 
@@ -34,9 +34,12 @@ export function Settle() {
   const [personal, setPersonal] = useState<PersonalPayload | null>(null);
   const [group, setGroup] = useState<GroupRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [paid, setPaid] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [receipt, setReceipt] = useState(false);
+  const [txHash, setTxHash] = useState<string | null>(null);
+  const [feeLabel, setFeeLabel] = useState("Quoted when you sign");
 
   useEffect(() => {
     const fragment = readHashParam("d");
@@ -85,17 +88,18 @@ export function Settle() {
       });
       const summary = summarizePayload(built.payload);
       if (!summary.signed) throw new Error("The payment could not be signed.");
+      setFeeLabel(
+        built.feeSource === "live"
+          ? formatToken(built.fee, token.decimals, token.symbol)
+          : "Quote unavailable right now",
+      );
       if (mode === "live") {
         const result = await submitLiveTransfer(chain, built.payload);
-        setStatus(
-          result.transactionHash
-            ? `Live payment completed. Transaction ${result.transactionHash}`
-            : "Live payment completed.",
-        );
-      } else {
-        setStatus("Preview signed your settle-up payment. No funds moved.");
+        setTxHash(result.transactionHash ?? null);
       }
       setPaid(true);
+      setConfirm(false);
+      setReceipt(true);
     } catch (err) {
       setError(friendlyError(err));
     } finally {
@@ -110,7 +114,6 @@ export function Settle() {
         <h1>{personal?.groupName ?? group?.name ?? "Your share"}</h1>
         <div className="stack" style={{ marginTop: 16 }}>
           {error ? <Banner tone="warn">{error}</Banner> : null}
-          {status ? <Banner tone="ok">{status}</Banner> : null}
           {mode === "preview" ? (
             <Banner>Preview is on. This page will sign a real payment and settle it locally.</Banner>
           ) : null}
@@ -125,13 +128,19 @@ export function Settle() {
         ) : null}
         {personal ? (
           <div className="card stack" style={{ marginTop: 20 }}>
-            <h3>{personal.member.name}</h3>
+            <div className="person">
+              <Avatar name={personal.member.name} />
+              <h3>{personal.member.name}</h3>
+            </div>
             {outgoing.length === 0 ? (
               <p className="muted">You are settled. Nothing to pay.</p>
             ) : (
               outgoing.map((leg) => (
                 <div className="list-item" key={`${leg.from}-${leg.to}`}>
-                  <span>Pay {leg.toName}</span>
+                  <div className="person">
+                    <Avatar name={leg.toName ?? "Member"} size={32} />
+                    <span>Pay {leg.toName}</span>
+                  </div>
                   <span className="mono">
                     {token ? formatToken(BigInt(leg.amount), token.decimals, token.symbol) : leg.amount}
                   </span>
@@ -142,9 +151,9 @@ export function Settle() {
               <button
                 className="btn btn-primary"
                 disabled={busy || !account || paid}
-                onClick={() => void pay()}
+                onClick={() => setConfirm(true)}
               >
-                {paid ? "Paid" : busy ? "Signing…" : "Pay privately"}
+                {paid ? "Paid" : "Review and pay"}
               </button>
             ) : null}
           </div>
@@ -161,6 +170,48 @@ export function Settle() {
           <Link to="/app/groups">Back to groups</Link>
         </p>
       </div>
+
+      {confirm && token ? (
+        <Sheet title="Confirm your share" onClose={() => setConfirm(false)}>
+          <div className="row" style={{ marginBottom: 12 }}>
+            <PrivateBadge />
+            <span className="pill">{mode === "preview" ? "Preview" : "Live"}</span>
+          </div>
+          <div className="list">
+            {outgoing.map((leg) => (
+              <div className="list-item" key={`${leg.from}-${leg.to}`}>
+                <span>Pay {leg.toName}</span>
+                <span className="mono">{formatToken(BigInt(leg.amount), token.decimals, token.symbol)}</span>
+              </div>
+            ))}
+          </div>
+          <p className="muted" style={{ marginTop: 14 }}>
+            Fee: {feeLabel}
+          </p>
+          <button className="btn btn-primary" style={{ marginTop: 16 }} disabled={busy} onClick={() => void pay()}>
+            {busy ? "Signing…" : "Sign and pay"}
+          </button>
+        </Sheet>
+      ) : null}
+
+      {receipt && token ? (
+        <Sheet title="Payment receipt" onClose={() => setReceipt(false)}>
+          <div className="row">
+            <PrivateBadge />
+            <span className="pill">{mode === "preview" ? "Preview" : "Live"}</span>
+          </div>
+          <div className="receipt-total">
+            {formatUnits(total, token.decimals)} {token.symbol}
+          </div>
+          <p className="muted">
+            {mode === "preview"
+              ? "No funds moved in Preview. The payment was signed on this device."
+              : txHash
+                ? `Live payment completed. ${txHash}`
+                : "Live payment completed."}
+          </p>
+        </Sheet>
+      ) : null}
     </section>
   );
 }
